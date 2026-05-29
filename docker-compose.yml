@@ -1,0 +1,83 @@
+name: cliniccloud
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cliniccloud-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cliniccloud}
+      POSTGRES_USER: ${POSTGRES_USER:-cliniccloud_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cliniccloud_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - cliniccloud_postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-cliniccloud_user} -d $${POSTGRES_DB:-cliniccloud}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - cliniccloud-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: cliniccloud-backend
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-cliniccloud}
+      DB_USER: ${POSTGRES_USER:-cliniccloud_user}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-cliniccloud_password}
+      JWT_SECRET: ${JWT_SECRET:-cliniccloud_local_jwt_secret_change_me_32_chars}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-2h}
+      ADMIN_REGISTRATION_CODE: ${ADMIN_REGISTRATION_CODE:-cliniccloud-admin-local}
+      UPLOAD_DIR: /app/uploads
+      MAX_UPLOAD_SIZE_BYTES: ${MAX_UPLOAD_SIZE_BYTES:-5242880}
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+    volumes:
+      - cliniccloud_backend_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - cliniccloud-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: cliniccloud-frontend
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:4000/api}
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - cliniccloud-network
+
+volumes:
+  cliniccloud_postgres_data:
+  cliniccloud_backend_uploads:
+
+networks:
+  cliniccloud-network:
+    driver: bridge
+
+# Cloud Note:
+# En local usamos una red Docker bridge y volúmenes administrados por Docker.
+# En AWS/Azure, Postgres se reemplaza por RDS/Azure Database for PostgreSQL y
+# cliniccloud_backend_uploads por S3/Azure Blob Storage.
