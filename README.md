@@ -2,6 +2,14 @@
 
 MVP de sistema integral de turnos médicos inspirado visualmente en Centro Clinic, construido para defender arquitectura cloud en AWS y Azure.
 
+## Documentacion del final
+
+La documentacion academica esta en la carpeta `docs`:
+
+```txt
+docs/arquitectura-cloud.md   Documento principal para PDF
+docs/guia-defensa-oral.md    Guia de exposicion y preguntas frecuentes
+```
 ## Stack
 
 ```txt
